@@ -72,6 +72,77 @@ class _SavingsPageState extends State<SavingsPage> {
     });
   }
 
+  Future<void> _pickMonth() async {
+    var year = _month.year;
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Select Month & Year'),
+          scrollable: true,
+          content: SizedBox(
+            width: 320,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [
+                  IconButton(
+                    tooltip: 'Previous year',
+                    onPressed: year > 1900
+                        ? () => setDialogState(() => year--) : null,
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(child: DropdownButton<int>(
+                    isExpanded: true,
+                    value: year,
+                    items: [
+                      for (var y = _today.year; y >= 1900; y--)
+                        DropdownMenuItem(value: y, child: Text('$y')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setDialogState(() => year = value);
+                    },
+                  )),
+                  IconButton(
+                    tooltip: 'Next year',
+                    onPressed: year < _today.year
+                        ? () => setDialogState(() => year++) : null,
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (var month = 1; month <= 12; month++)
+                      ChoiceChip(
+                        label: Text(DateFormat.MMM().format(DateTime(year, month))),
+                        selected: year == _month.year && month == _month.month,
+                        onSelected: DateTime(year, month).isAfter(DateTime(_today.year, _today.month))
+                            ? null
+                            : (_) => Navigator.pop(dialogContext, DateTime(year, month)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext, DateTime(_today.year, _today.month)), child: const Text('This month')),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _month = picked;
+      _selected = DateUtils.isSameMonth(picked, _today) ? _today : picked;
+    });
+  }
+
   Future<void> _entry(bool deposit, {SavingsEntry? existing}) async {
     if (_busy || !_ready || _selected.isAfter(_today)) return;
     String amount = existing == null ? '' : _format.format(existing.amount);
@@ -229,9 +300,15 @@ class _SavingsPageState extends State<SavingsPage> {
           padding: const EdgeInsets.all(12),
           child: Column(children: [
             Row(children: [
-              IconButton(tooltip: 'Previous month', onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left)),
-              Expanded(child: Text(DateFormat.yMMMM().format(_month), textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
+              IconButton(tooltip: 'Previous month', onPressed: _month.year == 1900 && _month.month == 1 ? null : () => _move(-1), icon: const Icon(Icons.chevron_left)),
+              Expanded(child: TextButton(
+                onPressed: _pickMonth,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Flexible(child: Text(DateFormat.yMMMM().format(_month), textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                  const Icon(Icons.arrow_drop_down),
+                ]),
+              )),
               IconButton(tooltip: 'Next month', onPressed: DateUtils.isSameMonth(_month, _today) ? null : () => _move(1), icon: const Icon(Icons.chevron_right)),
             ]),
             Row(children: [
