@@ -74,7 +74,7 @@ class _SavingsPageState extends State<SavingsPage> {
 
   Future<void> _entry(bool deposit, {SavingsEntry? existing}) async {
     if (_busy || !_ready || _selected.isAfter(_today)) return;
-    String amount = existing?.amount.toString() ?? '';
+    String amount = existing == null ? '' : _format.format(existing.amount);
     String note = existing?.note ?? '';
     final formKey = GlobalKey<FormState>();
     final date = existing?.date ?? _selected;
@@ -94,9 +94,10 @@ class _SavingsPageState extends State<SavingsPage> {
               const SizedBox(height: 16),
               TextFormField(initialValue: amount, onChanged: (v) => amount = v, autofocus: true,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)],
+                textAlign: TextAlign.right,
+                inputFormatters: [_SavingsAmountFormatter()],
                 decoration: const InputDecoration(labelText: 'Amount (MMK)'),
-                validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Enter a positive amount' : null),
+                validator: (v) => (int.tryParse((v ?? '').replaceAll(',', '')) ?? 0) <= 0 ? 'Enter a positive amount' : null),
               const SizedBox(height: 12),
               TextFormField(initialValue: note, onChanged: (v) => note = v, maxLength: 250, maxLines: 2,
                 decoration: const InputDecoration(labelText: 'Remark (optional)')),
@@ -104,7 +105,7 @@ class _SavingsPageState extends State<SavingsPage> {
               FilledButton(onPressed: () {
                 if (!formKey.currentState!.validate()) return;
                 Navigator.pop(sheetContext, SavingsEntry(date: date,
-                  amount: int.parse(amount), deposit: deposit, note: note.trim()));
+                  amount: int.parse(amount.replaceAll(',', '')), deposit: deposit, note: note.trim()));
               }, child: const Text('Save Transaction')),
             ])),
           ),
@@ -285,5 +286,40 @@ class _SavingsPageState extends State<SavingsPage> {
         if (_busy) const LinearProgressIndicator(),
       ])),
     );
+  }
+}
+
+class _SavingsAmountFormatter extends TextInputFormatter {
+  final NumberFormat _format = NumberFormat.decimalPattern('en_US');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue, TextEditingValue newValue,
+  ) {
+    if (!newValue.composing.isCollapsed) return newValue;
+    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length > 12) return oldValue;
+    if (digits.isEmpty) return const TextEditingValue(selection: TextSelection.collapsed(offset: 0));
+    final formatted = _format.format(int.parse(digits));
+    final offset = newValue.selection.extentOffset;
+    if (offset < 0) {
+      return TextEditingValue(text: formatted,
+        selection: TextSelection.collapsed(offset: formatted.length));
+    }
+    final suffixDigits = newValue.text.substring(offset)
+        .replaceAll(RegExp(r'[^0-9]'), '').length;
+    var cursor = formatted.length;
+    var remaining = suffixDigits;
+    while (cursor > 0 && remaining > 0) {
+      cursor--;
+      if (formatted[cursor] != ',') remaining--;
+    }
+    if (newValue.text.length < oldValue.text.length &&
+        digits == oldValue.text.replaceAll(',', '') &&
+        cursor > 0 && formatted[cursor - 1] == ',') {
+      cursor--;
+    }
+    return TextEditingValue(text: formatted,
+      selection: TextSelection.collapsed(offset: cursor));
   }
 }
