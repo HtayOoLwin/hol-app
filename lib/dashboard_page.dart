@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'main.dart';
 import 'mile_converter_page.dart';
+import 'savings_page.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key});
@@ -37,6 +38,15 @@ class DashboardPage extends StatelessWidget {
               detail: '1 mile = 1.609344 km',
               color: const Color(0xFFE9EEFF),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MileConverterPage())),
+            ),
+            const SizedBox(height: 16),
+            _ConverterCard(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'My Savings',
+              subtitle: 'Daily savings tracker',
+              detail: 'Calendar · Deposit · Withdrawal',
+              color: const Color(0xFFE2F2EB),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SavingsPage())),
             ),
             const SizedBox(height: 30),
             const Center(child: Text('More converters coming soon', style: TextStyle(color: Colors.black45))),
