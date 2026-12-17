@@ -24,4 +24,39 @@ void main() {
     expect(restored.received, 20000);
     expect(restored.outstanding, 80000);
   });
+  Receivable loan({bool reducing = false}) => Receivable(id: '2', name: 'B',
+    amount: 1000000, date: DateTime(2026, 1, 17), rateBps: 300, reducing: reducing);
+  test('flat versus reducing and exact due day', () {
+    final asOf = DateTime(2026, 3, 17);
+    final principal = Receipt(date: DateTime(2026, 2, 20), amount: 200000);
+    expect(loan().accruedInterest(DateTime(2026, 2, 16)), 0);
+    expect(loan().receive(principal).accruedInterest(asOf), 60000);
+    expect(loan(reducing: true).receive(principal).accruedInterest(asOf), 54000);
+  });
+  test('partial interest, no compounding, stops after full principal repayment', () {
+    final partial = loan().receive(Receipt(date: DateTime(2026, 2, 17),
+      amount: 10000, interest: true));
+    expect(partial.outstanding, 1000000);
+    expect(partial.interestOutstanding(DateTime(2026, 2, 17)), 20000);
+    expect(partial.schedule(DateTime(2026, 2, 17)).single.outstanding, 20000);
+    final closed = partial.receive(Receipt(date: DateTime(2026, 2, 20), amount: 1000000));
+    expect(closed.interestOutstanding(DateTime(2026, 6, 17)), 20000);
+    expect(closed.paidAt(DateTime(2026, 6, 17)), false);
+    final paid = closed.receive(Receipt(date: DateTime(2026, 2, 21),
+      amount: 20000, interest: true));
+    expect(paid.paidAt(DateTime(2026, 6, 17)), true);
+    expect(ReceivablesLedger.decode(ReceivablesLedger([paid]).encode()).interestReceived, 30000);
+  });
+  test('month-end schedule and yearly rate', () {
+    final monthly = Receivable(id: '3', name: 'C', amount: 100000,
+      date: DateTime(2026, 1, 31), rateBps: 300);
+    expect(monthly.schedule(DateTime(2026, 3, 31)).map((p) => p.date.day), [28, 31]);
+    final yearly = Receivable(id: '4', name: 'D', amount: 100000,
+      date: DateTime(2025, 1, 1), rateBps: 1200, yearly: true);
+    expect(yearly.accruedInterest(DateTime(2026, 1, 1)), 12000);
+  });
+  test('reject advance and excessive interest payments', () {
+    expect(() => loan().receive(Receipt(date: DateTime(2026, 2, 16), amount: 1, interest: true)), throwsArgumentError);
+    expect(() => loan().receive(Receipt(date: DateTime(2026, 2, 17), amount: 30001, interest: true)), throwsArgumentError);
+  });
 }
