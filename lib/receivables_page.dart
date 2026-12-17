@@ -18,6 +18,8 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
   bool _ready = false, _busy = false;
   String? _error;
   String _filter = 'Outstanding';
+  static const _blue = Color(0xFF1D4ED8);
+  static const _green = Color(0xFF16834A);
   DateTime get _today => DateUtils.dateOnly(DateTime.now());
   String _money(int value) => '${_format.format(value)} Ks';
   String _date(DateTime value) => DateFormat('dd MMM yyyy').format(value);
@@ -237,57 +239,198 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
     ]),
   );
 
-  Future<void> _details(Receivable debt) async {
-    final action = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (context) =>
-      Scaffold(
-        appBar: AppBar(title: Text(debt.name)),
-        body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
-          if (debt.hasInterest) Text('${debt.rate}% / ${debt.yearly ? 'Year' : 'Month'} · ${debt.reducing ? 'Reducing Balance' : 'Flat Interest'}'),
-          Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _amountRow('Original Principal', debt.amount),
-              _amountRow('Principal Received', debt.received),
-              _amountRow('Outstanding Principal', debt.outstanding),
-              if (debt.hasInterest) ...[
-                _amountRow('Next Period Interest', debt.nextPeriodInterest),
-                _amountRow('Outstanding Interest', debt.interestOutstanding(_today)),
-                _amountRow('Interest Received', debt.interestReceived),
-              ],
-              const Divider(),
-              const Text('Total Outstanding'),
-              Align(alignment: Alignment.centerRight, child: Text(_money(debt.totalOutstanding(_today)), style: Theme.of(context).textTheme.headlineSmall)),
-              Text('Start: ${_date(debt.date)}'),
-              if (debt.dueDate != null) Text('Principal Due: ${_date(debt.dueDate!)}'),
-              if (debt.firstInterestDue != null) Text('First Interest Due: ${_date(debt.firstInterestDue!)}'),
-              if (debt.note.isNotEmpty) Text(debt.note),
-            ]))),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            if (debt.outstanding > 0) FilledButton(onPressed: () => Navigator.pop(context, 'principal'),
-              child: const Text('Receive Principal')),
-            if (debt.interestOutstanding(_today) > 0) FilledButton(onPressed: () => Navigator.pop(context, 'interest'),
-              child: const Text('Receive Interest')),
-          ]),
-          if (debt.hasInterest) ...[
-            const SizedBox(height: 16),
-            const Text('Interest Schedule', style: TextStyle(fontWeight: FontWeight.bold)),
-            if (debt.schedule(_today).isEmpty) const ListTile(title: Text('No interest due yet')),
-            for (final p in debt.schedule(_today).reversed) ListTile(
-              title: Text(_date(p.date)), subtitle: Text('Due: ${_money(p.amount)} · Paid: ${_money(p.received)}'),
-              trailing: Text(p.outstanding == 0 ? 'Paid' : 'Due: ${_money(p.outstanding)}',
-                style: TextStyle(color: p.outstanding == 0 ? Colors.green : Colors.red))),
+  Future<void> _changePayment(Receivable debt, int index, {bool delete = false}) async {
+    if (!_ready || _busy) return;
+    final old = debt.receipts[index];
+    Receivable? next;
+    if (delete) {
+      final confirmed = await showDialog<bool>(context: context, builder: (dialog) =>
+        AlertDialog(
+          title: const Text('Delete payment?'),
+          content: Text('Remove ${old.interest ? 'interest' : 'principal'} payment of ${_money(old.amount)}? Balances will be recalculated.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Delete')),
           ],
-          const Divider(),
-          const Text('Payment History', style: TextStyle(fontWeight: FontWeight.bold)),
-          if (debt.receipts.isEmpty) const Text('No payments yet'),
-          for (final r in debt.receipts.reversed) ListTile(
-            leading: Icon(r.interest ? Icons.percent : Icons.account_balance_wallet_outlined),
-            title: Text(r.interest ? 'Interest' : 'Principal'),
-            trailing: Text(_money(r.amount), textAlign: TextAlign.right),
-            subtitle: Text('${_date(r.date)}${r.note.isEmpty ? '' : ' · ${r.note}'}')),
-        ])),
-      )));
-    if (!mounted || action == null) return;
-    await _entry(debt: debt, interestPayment: action == 'interest');
+        ));
+      if (!mounted || confirmed != true) return;
+      try {
+        next = debt.replaceReceipt(index, null);
+      } on ArgumentError {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Cannot delete: other payments would exceed the recalculated balance.')));
+        return;
+      }
+    } else {
+      final form = GlobalKey<FormState>();
+      var amount = _format.format(old.amount);
+      var date = old.date;
+      var note = old.note;
+      var interest = old.interest;
+      String? validationError;
+      next = await showModalBottomSheet<Receivable>(
+        context: context, isScrollControlled: true, useSafeArea: true,
+        builder: (sheet) => StatefulBuilder(builder: (context, update) =>
+          SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(sheet).bottom + 24),
+            child: Form(key: form, child: Column(
+              mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Edit Payment', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                if (debt.hasInterest) SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Principal')),
+                    ButtonSegment(value: true, label: Text('Interest')),
+                  ],
+                  selected: {interest}, onSelectionChanged: (v) => update(() {
+                    interest = v.first; validationError = null;
+                  })),
+                const SizedBox(height: 12),
+                TextFormField(initialValue: amount, textAlign: TextAlign.right,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [GroupedNumberFormatter(maxDigits: 12)],
+                  decoration: const InputDecoration(labelText: 'Amount', suffixText: 'MMK'),
+                  onChanged: (v) => amount = v,
+                  validator: (v) => (_parse(v ?? '') ?? 0) <= 0 ? 'Enter a positive amount' : null),
+                ListTile(contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_today_outlined),
+                  title: const Text('Payment Date'), subtitle: Text(_date(date)),
+                  onTap: () async {
+                    final picked = await showDatePicker(context: context, initialDate: date,
+                      firstDate: debt.date, lastDate: _today);
+                    if (picked != null && context.mounted) {
+                      update(() { date = picked; validationError = null; });
+                    }
+                  }),
+                TextFormField(initialValue: note, maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Note (optional)'),
+                  onChanged: (v) => note = v),
+                if (validationError != null) Padding(padding: const EdgeInsets.only(top: 10),
+                  child: Text(validationError!, style: const TextStyle(color: Colors.red))),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: () {
+                  if (!form.currentState!.validate()) return;
+                  try {
+                    final edited = debt.replaceReceipt(index, Receipt(
+                      date: date, amount: _parse(amount)!, note: note.trim(), interest: interest));
+                    Navigator.pop(sheet, edited);
+                  } on ArgumentError {
+                    update(() => validationError = 'This change would make a principal or interest payment invalid. Check the amounts and dates.');
+                  }
+                }, child: const Text('Save Changes')),
+              ],
+            )),
+          ),
+        ),
+      );
+    }
+    if (!mounted || next == null) return;
+    final updated = next;
+    await _save(_ledger.entries.map((e) => e.id == debt.id ? updated : e).toList());
+  }
+
+  Widget _balanceCard(Receivable debt) => Card(
+    elevation: 0, color: const Color(0xFFEAF2FF),
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Total Outstanding · ရရန်ကျန်ငွေ'),
+        Align(alignment: Alignment.centerRight, child: Text(
+          _money(debt.totalOutstanding(_today)),
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: _blue))),
+        const Divider(),
+        _amountRow('Principal Balance', debt.outstanding),
+        if (debt.hasInterest) _amountRow('Interest Due', debt.interestOutstanding(_today)),
+      ],
+    )),
+  );
+
+  Future<void> _details(Receivable initial) async {
+    final id = initial.id;
+    while (mounted) {
+      final debt = _ledger.entries.firstWhere((e) => e.id == id);
+      final action = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (detail) =>
+        Scaffold(
+          appBar: AppBar(title: Text(debt.name)),
+          body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+            _balanceCard(debt),
+            const SizedBox(height: 10),
+            Card(elevation: 0, color: Colors.white, child: Padding(padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Received · ပြန်ရပြီးငွေ', style: TextStyle(fontWeight: FontWeight.bold)),
+                _amountRow('Principal Received', debt.received),
+                if (debt.hasInterest) _amountRow('Interest Received', debt.interestReceived),
+                const Divider(),
+                _amountRow('Total Received', debt.received + debt.interestReceived),
+              ]))),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (debt.outstanding > 0) FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: _blue),
+                onPressed: () => Navigator.pop(detail, 'principal'),
+                icon: const Icon(Icons.account_balance_wallet_outlined), label: const Text('Principal')),
+              if (debt.interestOutstanding(_today) > 0) FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: _green),
+                onPressed: () => Navigator.pop(detail, 'interest'),
+                icon: const Icon(Icons.percent), label: const Text('Interest')),
+            ]),
+            const SizedBox(height: 16),
+            const Text('Payment History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            if (debt.receipts.isEmpty) const ListTile(title: Text('No payments yet')),
+            for (var i = debt.receipts.length - 1; i >= 0; i--)
+              Card(elevation: 0, color: Colors.white, child: ListTile(
+                contentPadding: const EdgeInsets.only(left: 12, right: 2),
+                leading: CircleAvatar(
+                  backgroundColor: (debt.receipts[i].interest ? _green : _blue).withValues(alpha: .10),
+                  child: Icon(debt.receipts[i].interest ? Icons.percent : Icons.account_balance_wallet_outlined,
+                    color: debt.receipts[i].interest ? _green : _blue)),
+                title: Text(debt.receipts[i].interest ? 'Interest · အတိုး' : 'Principal · မူရင်း',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: debt.receipts[i].interest ? _green : _blue)),
+                subtitle: Text('${_date(debt.receipts[i].date)}${debt.receipts[i].note.isEmpty ? '' : '\n${debt.receipts[i].note}'}'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_money(debt.receipts[i].amount), textAlign: TextAlign.right,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                  PopupMenuButton<String>(tooltip: 'Payment options',
+                    onSelected: (value) => Navigator.pop(detail, '$value:$i'),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ]),
+                ]),
+              )),
+            const SizedBox(height: 12),
+            Card(elevation: 0, child: ExpansionTile(title: const Text('Loan Details'), children: [
+              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _amountRow('Original Principal', debt.amount),
+                  Text('Start: ${_date(debt.date)}'),
+                  if (debt.dueDate != null) Text('Principal Due: ${_date(debt.dueDate!)}'),
+                  if (debt.hasInterest) ...[
+                    Text('${debt.rate}% / ${debt.yearly ? 'Year' : 'Month'} · ${debt.reducing ? 'Reducing Balance' : 'Flat Interest'}'),
+                    _amountRow('Next Period Interest', debt.nextPeriodInterest),
+                    Text('First Interest Due: ${_date(debt.firstInterestDue!)}'),
+                  ],
+                  if (debt.note.isNotEmpty) Text(debt.note),
+                ])),
+            ])),
+            if (debt.hasInterest) Card(elevation: 0, child: ExpansionTile(
+              title: const Text('Interest Schedule'), children: [
+                if (debt.schedule(_today).isEmpty) const ListTile(title: Text('No interest due yet')),
+                for (final p in debt.schedule(_today).reversed) ListTile(
+                  title: Text(_date(p.date)), subtitle: Text('Due: ${_money(p.amount)} · Paid: ${_money(p.received)}'),
+                  trailing: Text(p.outstanding == 0 ? 'Paid' : _money(p.outstanding),
+                    style: TextStyle(color: p.outstanding == 0 ? _green : Colors.red))),
+              ])),
+          ])),
+        )));
+      if (!mounted || action == null) return;
+      if (action == 'principal' || action == 'interest') {
+        await _entry(debt: debt, interestPayment: action == 'interest');
+      } else {
+        final parts = action.split(':');
+        await _changePayment(debt, int.parse(parts[1]), delete: parts[0] == 'delete');
+      }
+    }
   }
 
   Future<void> _interestReport() async {
@@ -346,23 +489,22 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
             Text(_error!), TextButton(onPressed: _busy ? null : _load, child: const Text('Retry')),
           ]))
         : ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 100), children: [
-          Card(color: const Color(0xFFE2F2EB), elevation: 0,
-            child: Padding(padding: const EdgeInsets.all(18), child: Column(
+          Card(color: const Color(0xFFEAF2FF), elevation: 0,
+            child: Padding(padding: const EdgeInsets.all(16), child: Column(
               crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Outstanding Principal · မူရင်းကျန်ငွေ'),
-                const SizedBox(height: 6),
-                Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, child: Text(_money(_ledger.outstanding),
-                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: Color(0xFF176B56))))),
-                const Divider(height: 24),
+                const Text('Total Outstanding · ရရန်ကျန်ငွေ'),
+                Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown,
+                  child: Text(_money(_ledger.outstanding + _ledger.interestOutstanding(_today)),
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: _blue)))),
+                const Divider(),
+                _amountRow('Principal Balance', _ledger.outstanding),
+                _amountRow('Interest Due', _ledger.interestOutstanding(_today)),
+                const Divider(),
                 Row(children: [
-                  _summary('Interest Due', _ledger.interestOutstanding(_today), Colors.orange.shade900),
+                  _summary('Principal Received', _ledger.received, _blue),
                   const SizedBox(width: 12),
-                  _summary('Interest Received', _ledger.interestReceived, const Color(0xFF176B56)),
+                  _summary('Interest Received', _ledger.interestReceived, _green),
                 ]),
-                const Divider(height: 24),
-                const Text('Total Amount to Receive'),
-                Align(alignment: Alignment.centerRight, child: Text(_money(_ledger.outstanding + _ledger.interestOutstanding(_today)),
-                  style: Theme.of(context).textTheme.titleLarge)),
               ]))),
           const SizedBox(height: 12),
           TextField(controller: _search, onChanged: (_) => setState(() {}),

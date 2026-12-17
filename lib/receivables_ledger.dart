@@ -116,9 +116,26 @@ class Receivable {
       (outstanding > 0 && dueDate != null && dueDate!.isBefore(_day(today))) ||
       schedule(today).any((p) => p.outstanding > 0 && p.date.isBefore(_day(today)));
 
-  Receivable receive(Receipt receipt) => Receivable(
+  Receivable replaceReceipt(int index, Receipt? replacement) {
+    final next = [...receipts];
+    if (replacement == null) {
+      next.removeAt(index);
+    } else {
+      next[index] = replacement;
+    }
+    // Keep same-day receipts in their original order.
+    final indexed = next.asMap().entries.toList()..sort((a, b) {
+      final byDate = a.value.date.compareTo(b.value.date);
+      return byDate == 0 ? a.key.compareTo(b.key) : byDate;
+    });
+    return _withReceipts(indexed.map((e) => e.value).toList());
+  }
+
+  Receivable receive(Receipt receipt) => _withReceipts([...receipts, receipt]);
+
+  Receivable _withReceipts(List<Receipt> next) => Receivable(
     id: id, name: name, amount: amount, date: date, dueDate: dueDate,
-    note: note, receipts: [...receipts, receipt], rateBps: rateBps,
+    note: note, receipts: next, rateBps: rateBps,
     yearly: yearly, reducing: reducing, firstInterestDue: firstInterestDue,
   );
   Map<String, dynamic> toJson() => {

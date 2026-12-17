@@ -59,4 +59,27 @@ void main() {
     expect(() => loan().receive(Receipt(date: DateTime(2026, 2, 16), amount: 1, interest: true)), throwsArgumentError);
     expect(() => loan().receive(Receipt(date: DateTime(2026, 2, 17), amount: 30001, interest: true)), throwsArgumentError);
   });
+  test('edit and delete principal and interest independently', () {
+    final initial = loan().receive(Receipt(date: DateTime(2026, 2, 17), amount: 10000, interest: true))
+      .receive(Receipt(date: DateTime(2026, 2, 20), amount: 200000));
+    final edited = initial.replaceReceipt(0, Receipt(date: DateTime(2026, 2, 17), amount: 15000, interest: true));
+    expect(edited.outstanding, 800000);
+    expect(edited.interestReceived, 15000);
+    expect(edited.interestOutstanding(DateTime(2026, 2, 20)), 15000);
+    final removed = edited.replaceReceipt(1, null);
+    expect(removed.outstanding, 1000000);
+    expect(removed.interestReceived, 15000);
+    expect(removed.replaceReceipt(0, null).interestReceived, 0);
+    expect(initial.receipts.length, 2);
+  });
+  test('edit type and date validates subsequent interest payments', () {
+    final initial = loan(reducing: true)
+      .receive(Receipt(date: DateTime(2026, 2, 17), amount: 30000, interest: true))
+      .receive(Receipt(date: DateTime(2026, 3, 17), amount: 30000, interest: true));
+    expect(() => initial.replaceReceipt(0, Receipt(date: DateTime(2026, 1, 20), amount: 500000)), throwsArgumentError);
+    final changed = initial.replaceReceipt(1, Receipt(date: DateTime(2026, 3, 17), amount: 30000));
+    expect(changed.received, 30000);
+    expect(changed.interestReceived, 30000);
+    expect(changed.replaceReceipt(0, null).interestReceived, 0);
+  });
 }
