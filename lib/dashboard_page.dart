@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'main.dart';
 import 'mile_converter_page.dart';
 import 'savings_page.dart';
+import 'receivables_page.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key});
@@ -18,9 +19,9 @@ class DashboardPage extends StatelessWidget {
             const SizedBox(height: 12),
             Text('Hello there!', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),
-            Text('What would you like to convert?', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text('What would you like to do?', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-            const Text('Choose a converter to get started.', style: TextStyle(color: Colors.black54)),
+            const Text('Choose a tool to get started.', style: TextStyle(color: Colors.black54)),
             const SizedBox(height: 30),
             _ConverterCard(
               icon: Icons.scale_outlined,
@@ -48,8 +49,16 @@ class DashboardPage extends StatelessWidget {
               color: const Color(0xFFE2F2EB),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SavingsPage())),
             ),
+            const SizedBox(height: 16),
+            _ConverterCard(
+              icon: Icons.request_quote_outlined,
+              title: 'My Receivables',
+              subtitle: 'ရရန်အကြွေးစာရင်း',
+              detail: 'Outstanding · Payments · Due dates',
+              color: const Color(0xFFFFEEDB),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReceivablesPage())),
+            ),
             const SizedBox(height: 30),
-            const Center(child: Text('More converters coming soon', style: TextStyle(color: Colors.black45))),
           ],
         ),
       ),
