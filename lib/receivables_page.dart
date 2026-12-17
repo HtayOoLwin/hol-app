@@ -347,12 +347,26 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
 
   Future<void> _details(Receivable initial) async {
     final id = initial.id;
-    while (mounted) {
-      final debt = _ledger.entries.firstWhere((e) => e.id == id);
-      final action = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (detail) =>
-        Scaffold(
+    var changing = false;
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+      StatefulBuilder(builder: (detail, refresh) {
+        final debt = _ledger.entries.firstWhere((e) => e.id == id);
+        Future<void> change(Future<void> Function() operation) async {
+          if (changing || !mounted) return;
+          refresh(() => changing = true);
+          try {
+            await operation();
+          } finally {
+            changing = false;
+            if (detail.mounted) {
+              refresh(() {});
+            }
+          }
+        }
+        return Scaffold(
           appBar: AppBar(title: Text(debt.name)),
           body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (changing) const LinearProgressIndicator(),
             _balanceCard(debt),
             const SizedBox(height: 10),
             Card(elevation: 0, color: Colors.white, child: Padding(padding: const EdgeInsets.all(14),
@@ -367,31 +381,36 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               if (debt.outstanding > 0) FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: _blue),
-                onPressed: () => Navigator.pop(detail, 'principal'),
-                icon: const Icon(Icons.account_balance_wallet_outlined), label: const Text('Principal')),
+                onPressed: changing ? null : () => change(() => _entry(debt: debt)),
+                icon: const Icon(Icons.account_balance_wallet_outlined), label: const Text('Receive Principal')),
               if (debt.interestOutstanding(_today) > 0) FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: _green),
-                onPressed: () => Navigator.pop(detail, 'interest'),
-                icon: const Icon(Icons.percent), label: const Text('Interest')),
+                onPressed: changing ? null : () => change(() => _entry(debt: debt, interestPayment: true)),
+                icon: const Icon(Icons.percent), label: const Text('Receive Interest')),
             ]),
             const SizedBox(height: 16),
             const Text('Payment History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             if (debt.receipts.isEmpty) const ListTile(title: Text('No payments yet')),
             for (var i = debt.receipts.length - 1; i >= 0; i--)
-              Card(elevation: 0, color: Colors.white, child: ListTile(
-                contentPadding: const EdgeInsets.only(left: 12, right: 2),
-                leading: CircleAvatar(
-                  backgroundColor: (debt.receipts[i].interest ? _green : _blue).withValues(alpha: .10),
-                  child: Icon(debt.receipts[i].interest ? Icons.percent : Icons.account_balance_wallet_outlined,
-                    color: debt.receipts[i].interest ? _green : _blue)),
-                title: Text(debt.receipts[i].interest ? 'Interest · အတိုး' : 'Principal · မူရင်း',
-                  style: TextStyle(fontWeight: FontWeight.w600, color: debt.receipts[i].interest ? _green : _blue)),
-                subtitle: Text('${_date(debt.receipts[i].date)}${debt.receipts[i].note.isEmpty ? '' : '\n${debt.receipts[i].note}'}'),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_money(debt.receipts[i].amount), textAlign: TextAlign.right,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              Card(elevation: 0, color: Colors.white, child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  CircleAvatar(
+                    backgroundColor: (debt.receipts[i].interest ? _green : _blue).withValues(alpha: .10),
+                    child: Icon(debt.receipts[i].interest ? Icons.percent : Icons.account_balance_wallet_outlined,
+                      color: debt.receipts[i].interest ? _green : _blue)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(debt.receipts[i].interest ? 'Interest · အတိုး' : 'Principal · မူရင်း',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: debt.receipts[i].interest ? _green : _blue)),
+                    Text(_date(debt.receipts[i].date), style: Theme.of(detail).textTheme.bodySmall),
+                    if (debt.receipts[i].note.isNotEmpty) Text(debt.receipts[i].note),
+                    Align(alignment: Alignment.centerRight, child: Text(_money(debt.receipts[i].amount),
+                      textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
+                  ])),
                   PopupMenuButton<String>(tooltip: 'Payment options',
-                    onSelected: (value) => Navigator.pop(detail, '$value:$i'),
+                    enabled: !changing,
+                    onSelected: (value) => change(() => _changePayment(debt, i, delete: value == 'delete')),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'edit', child: Text('Edit')),
                       PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -422,15 +441,9 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
                     style: TextStyle(color: p.outstanding == 0 ? _green : Colors.red))),
               ])),
           ])),
-        )));
-      if (!mounted || action == null) return;
-      if (action == 'principal' || action == 'interest') {
-        await _entry(debt: debt, interestPayment: action == 'interest');
-      } else {
-        final parts = action.split(':');
-        await _changePayment(debt, int.parse(parts[1]), delete: parts[0] == 'delete');
-      }
-    }
+        );
+      }),
+    ));
   }
 
   Future<void> _interestReport() async {
