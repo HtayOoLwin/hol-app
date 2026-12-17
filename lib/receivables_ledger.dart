@@ -116,6 +116,21 @@ class Receivable {
       (outstanding > 0 && dueDate != null && dueDate!.isBefore(_day(today))) ||
       schedule(today).any((p) => p.outstanding > 0 && p.date.isBefore(_day(today)));
 
+  /// Correct the original receivable without changing its identity or receipts.
+  /// The constructor revalidates all historical payments against the new terms.
+  Receivable revise({
+    required String name,
+    required int amount,
+    required DateTime date,
+    required DateTime? dueDate,
+    required String note,
+    required DateTime? firstInterestDue,
+  }) => Receivable(
+    id: id, name: name, amount: amount, date: date, dueDate: dueDate,
+    note: note, receipts: receipts, rateBps: rateBps,
+    yearly: yearly, reducing: reducing, firstInterestDue: firstInterestDue,
+  );
+
   Receivable replaceReceipt(int index, Receipt? replacement) {
     final next = [...receipts];
     if (replacement == null) {

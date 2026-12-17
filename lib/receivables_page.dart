@@ -345,6 +345,137 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
     )),
   );
 
+
+  Future<void> _editReceivable(Receivable debt) async {
+    if (!_ready || _busy) return;
+    final form = GlobalKey<FormState>();
+    var name = debt.name;
+    var amount = _format.format(debt.amount);
+    var note = debt.note;
+    var date = debt.date;
+    var dueDate = debt.dueDate;
+    var firstDue = debt.firstInterestDue;
+    final step = debt.yearly ? 12 : 1;
+    var autoFirstDue = debt.hasInterest &&
+        firstDue == addInterestMonths(date, step);
+    final lastStart = debt.receipts.fold<DateTime>(_today,
+      (latest, receipt) => receipt.date.isBefore(latest) ? receipt.date : latest);
+    String? error;
+    final result = await showModalBottomSheet<Receivable>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      builder: (sheet) => StatefulBuilder(builder: (context, refresh) =>
+        SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(sheet).bottom + 24),
+          child: Form(key: form, child: Column(
+            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Edit Receivable', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 6),
+              const Text('Correct the original entry. Existing payments are retained.'),
+              const SizedBox(height: 16),
+              TextFormField(initialValue: name,
+                decoration: const InputDecoration(labelText: 'Person / Customer'),
+                onChanged: (v) => name = v,
+                validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a name' : null),
+              const SizedBox(height: 12),
+              TextFormField(initialValue: amount,
+                decoration: const InputDecoration(labelText: 'Original Principal', suffixText: 'MMK'),
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.right,
+                inputFormatters: const [GroupedNumberFormatter(maxDigits: 12)],
+                onChanged: (v) => refresh(() { amount = v; error = null; }),
+                validator: (v) {
+                  final value = _parse(v ?? '') ?? 0;
+                  if (value <= 0) return 'Enter a positive amount';
+                  if (value < debt.received) return 'Cannot be less than principal already received';
+                  return null;
+                }),
+              ListTile(contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_today_outlined),
+                title: const Text('Original Date'),
+                subtitle: Text(_date(date)),
+                onTap: () async {
+                  final picked = await showDatePicker(context: context,
+                    initialDate: date, firstDate: DateTime(1900), lastDate: lastStart);
+                  if (picked != null && context.mounted) {
+                    refresh(() {
+                      date = picked;
+                      if (autoFirstDue) {
+                        firstDue = addInterestMonths(date, step);
+                      }
+                      error = null;
+                    });
+                  }
+                }),
+              ListTile(contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event_outlined),
+                title: const Text('Principal Due Date (optional)'),
+                subtitle: Text(dueDate == null ? 'Not set' : _date(dueDate!)),
+                trailing: dueDate == null ? null : IconButton(
+                  tooltip: 'Clear due date', icon: const Icon(Icons.clear),
+                  onPressed: () => refresh(() { dueDate = null; error = null; })),
+                onTap: () async {
+                  final initial = dueDate ?? date;
+                  final picked = await showDatePicker(context: context,
+                    initialDate: initial.isBefore(date) ? date : initial,
+                    firstDate: date, lastDate: DateTime(2100));
+                  if (picked != null && context.mounted) {
+                    refresh(() { dueDate = picked; error = null; });
+                  }
+                }),
+              if (debt.hasInterest) ...[
+                ListTile(contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.percent),
+                  title: const Text('First Interest Due'),
+                  subtitle: Text(_date(firstDue!)),
+                  onTap: () async {
+                    final earliest = DateTime(date.year, date.month, date.day + 1);
+                    final initial = firstDue!;
+                    final picked = await showDatePicker(context: context,
+                      initialDate: initial.isBefore(earliest) ? earliest : initial,
+                      firstDate: earliest, lastDate: DateTime(2100));
+                    if (picked != null && context.mounted) {
+                      refresh(() {
+                        firstDue = picked;
+                        autoFirstDue = picked == addInterestMonths(date, step);
+                        error = null;
+                      });
+                    }
+                  }),
+                Text('Interest: ${debt.rate}% / ${debt.yearly ? 'Year' : 'Month'} · ${debt.reducing ? 'Reducing Balance' : 'Flat Interest'}'),
+              ],
+              const SizedBox(height: 12),
+              TextFormField(initialValue: note, maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
+                onChanged: (v) => note = v),
+              const SizedBox(height: 12),
+              Card(elevation: 0, color: const Color(0xFFEAF2FF),
+                child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+                  _amountRow('Principal Received', debt.received),
+                  _amountRow('New Principal Balance', (_parse(amount) ?? 0) - debt.received),
+                ]))),
+              if (error != null) Padding(padding: const EdgeInsets.only(top: 8),
+                child: Text(error!, style: const TextStyle(color: Colors.red))),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: () {
+                if (!form.currentState!.validate()) return;
+                try {
+                  final edited = debt.revise(name: name.trim(), amount: _parse(amount)!,
+                    date: date, dueDate: dueDate, note: note.trim(), firstInterestDue: firstDue);
+                  Navigator.pop(sheet, edited);
+                } on ArgumentError catch (e) {
+                  refresh(() => error = 'Cannot save: ${e.message}. Check dates and existing payments.');
+                }
+              }, child: const Text('Save Changes')),
+            ],
+          )),
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    await _save(_ledger.entries.map((e) => e.id == debt.id ? result : e).toList());
+  }
+
   Future<void> _details(Receivable initial) async {
     if (!mounted) return;
     final id = initial.id;
@@ -365,7 +496,11 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
           }
         }
         return Scaffold(
-          appBar: AppBar(title: Text(debt.name)),
+          appBar: AppBar(title: Text(debt.name), actions: [
+            IconButton(tooltip: 'Edit Receivable',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: changing ? null : () => change(() => _editReceivable(debt))),
+          ]),
           body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
             if (changing) const LinearProgressIndicator(),
             _balanceCard(debt),

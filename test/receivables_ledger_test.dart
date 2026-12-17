@@ -91,4 +91,40 @@ void main() {
     expect(changed.interestReceived, 30000);
     expect(changed.replaceReceipt(0, null).interestReceived, 0);
   });
+  test('revise original amount and date preserves payments and id', () {
+    final initial = debt().receive(Receipt(date: DateTime(2026, 12, 5), amount: 20000));
+    final edited = initial.revise(name: initial.name, amount: 150000,
+      date: DateTime(2026, 12, 2), dueDate: initial.dueDate, note: 'corrected',
+      firstInterestDue: null);
+    expect(edited.id, initial.id);
+    expect(edited.date, DateTime(2026, 12, 2));
+    expect(edited.received, 20000);
+    expect(edited.outstanding, 130000);
+    expect(initial.amount, 100000);
+    final restored = ReceivablesLedger.decode(ReceivablesLedger([edited]).encode()).entries.single;
+    expect(restored.outstanding, 130000);
+  });
+  test('revise rejects invalid amount or start after payment', () {
+    final initial = debt().receive(Receipt(date: DateTime(2026, 12, 5), amount: 20000));
+    expect(() => initial.revise(name: initial.name, amount: 10000,
+      date: initial.date, dueDate: initial.dueDate, note: '', firstInterestDue: null),
+      throwsArgumentError);
+    expect(() => initial.revise(name: initial.name, amount: initial.amount,
+      date: DateTime(2026, 12, 6), dueDate: initial.dueDate, note: '', firstInterestDue: null),
+      throwsArgumentError);
+  });
+  test('revise recalculates interest and rejects overpaid interest', () {
+    final initial = loan().receive(Receipt(date: DateTime(2026, 2, 17),
+      amount: 30000, interest: true));
+    final edited = initial.revise(name: initial.name, amount: 2000000,
+      date: initial.date, dueDate: null, note: '', firstInterestDue: initial.firstInterestDue);
+    expect(edited.interestReceived, 30000);
+    expect(edited.interestOutstanding(DateTime(2026, 2, 17)), 30000);
+    expect(() => initial.revise(name: initial.name, amount: 500000,
+      date: initial.date, dueDate: null, note: '', firstInterestDue: initial.firstInterestDue),
+      throwsArgumentError);
+    expect(() => initial.revise(name: initial.name, amount: initial.amount,
+      date: DateTime(2026, 1, 18), dueDate: null, note: '',
+      firstInterestDue: DateTime(2026, 2, 18)), throwsArgumentError);
+  });
 }
