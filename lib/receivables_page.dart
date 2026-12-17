@@ -53,8 +53,10 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
       if (mounted) setState(() => _ledger = next);
       return true;
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to save. Please try again.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to save. Please try again.')));
+      }
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -117,11 +119,17 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
                   final picked = await showDatePicker(context: context,
                     initialDate: date, firstDate: earliest,
                     lastDate: _today);
-                  if (picked != null && context.mounted) update(() {
-                    date = picked;
-                    if (dueDate?.isBefore(date) ?? false) dueDate = null;
-                    if (firstInterestDue != null && !firstInterestDue!.isAfter(date)) firstInterestDue = null;
-                  });
+                  if (picked != null && context.mounted) {
+                    update(() {
+                      date = picked;
+                      if (dueDate?.isBefore(date) ?? false) {
+                        dueDate = null;
+                      }
+                      if (firstInterestDue != null && !firstInterestDue!.isAfter(date)) {
+                        firstInterestDue = null;
+                      }
+                    });
+                  }
                 }),
               if (debt == null) ListTile(contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event_outlined),
@@ -149,7 +157,7 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
                     validator: (_) => rateBps() == null ? 'Enter 0.01–100 (up to 2 decimals)' : null),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<bool>(
-                    value: yearly,
+                    initialValue: yearly,
                     decoration: const InputDecoration(labelText: 'Interest Period'),
                     items: const [
                       DropdownMenuItem(value: false, child: Text('Monthly')),
@@ -158,7 +166,7 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
                     onChanged: (v) => update(() { yearly = v ?? false; firstInterestDue = null; })),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<bool>(
-                    value: reducing,
+                    initialValue: reducing,
                     decoration: const InputDecoration(labelText: 'Calculation Method'),
                     items: const [
                       DropdownMenuItem(value: false, child: Text('Flat Interest')),
@@ -208,8 +216,10 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
       try {
         await _save(_ledger.entries.map((e) => e.id == debt.id ? e.receive(result) : e).toList());
       } on ArgumentError {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invalid payment amount or date.')));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invalid payment amount or date.')));
+        }
       }
     }
   }
