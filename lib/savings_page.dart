@@ -246,8 +246,8 @@ class _SavingsPageState extends State<SavingsPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label, style: TextStyle(color: color, fontSize: 12)),
         const SizedBox(height: 6),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-          child: Text(_money(amount), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 20))),
+        Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight,
+          child: Text(_money(amount), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 20)))),
       ]),
     ),
   );
@@ -291,8 +291,8 @@ class _SavingsPageState extends State<SavingsPage> {
               Icon(Icons.account_balance_wallet_outlined, color: Colors.white),
             ]),
             const SizedBox(height: 10),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-              child: Text(_money(_ledger.balance), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.bold))),
+            Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight,
+              child: Text(_money(_ledger.balance), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.bold)))),
           ]),
         ),
         const SizedBox(height: 14),

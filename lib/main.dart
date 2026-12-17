@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'grouped_number_formatter.dart';
 import 'dashboard_page.dart';
 
 void main() => runApp(const KyatthaApp());
@@ -37,7 +38,7 @@ class CalculatorPage extends StatefulWidget {
 class _CalculatorPageState extends State<CalculatorPage> {
   static const double kyatthaPerKg = 63.0; // Custom business rate
   final _kgController = TextEditingController(text: '1');
-  final _amountController = TextEditingController(text: '30000');
+  final _amountController = TextEditingController(text: '30,000');
   final _targetController = TextEditingController(text: '10');
 
   double? _number(String value) => double.tryParse(value.replaceAll(',', '').trim());
@@ -81,7 +82,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   void _reset() {
     _kgController.text = '1';
-    _amountController.text = '30000';
+    _amountController.text = '30,000';
     _targetController.text = '10';
     setState(() {});
   }
@@ -102,6 +103,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
         const SizedBox(height: 8),
         TextField(
           controller: controller,
+          textAlign: TextAlign.right,
+          inputFormatters: const [GroupedNumberFormatter(allowDecimal: true)],
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(suffixText: suffix),
@@ -169,17 +172,17 @@ class _CalculatorPageState extends State<CalculatorPage> {
                   children: [
                     const Text('ကျသင့်ငွေ', style: TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
-                    FittedBox(
+                    Align(alignment: Alignment.centerRight, child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
+                      alignment: Alignment.centerRight,
                       child: Text('${_format(result)} MMK',
                           style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold,
                               color: Color(0xFF176B56))),
-                    ),
+                    )),
                     const Divider(height: 28),
-                    Text('စုစုပေါင်း ကျပ်သား: ${_format(_totalKyattha)}'),
+                    Row(children: [const Expanded(child: Text('စုစုပေါင်း ကျပ်သား')), Flexible(child: Text(_format(_totalKyattha), textAlign: TextAlign.right))]),
                     const SizedBox(height: 6),
-                    Text('1 ကျပ်သားဈေး: ${_format(_pricePerKyattha)} MMK'),
+                    Row(children: [const Expanded(child: Text('1 ကျပ်သားဈေး')), Flexible(child: Text('${_format(_pricePerKyattha)} MMK', textAlign: TextAlign.right))]),
                     if (result == null) ...[
                       const SizedBox(height: 10),
                       const Text('KG, Amount နှင့် ကျပ်သားကို မှန်ကန်စွာ ထည့်ပါ။',

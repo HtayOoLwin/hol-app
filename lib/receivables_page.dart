@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'grouped_number_formatter.dart';
 import 'package:intl/intl.dart';
 import 'receivables_ledger.dart';
 
@@ -102,7 +103,8 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
               TextFormField(
                 decoration: const InputDecoration(labelText: 'Amount', suffixText: 'MMK'),
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,]'))],
+                textAlign: TextAlign.right,
+                inputFormatters: const [GroupedNumberFormatter(maxDigits: 12)],
                 onChanged: (v) => update(() => amount = v),
                 validator: (v) {
                   final value = _parse(v ?? '');
@@ -153,6 +155,7 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
                   TextFormField(initialValue: rate,
                     decoration: const InputDecoration(labelText: 'Interest Rate (%)'),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textAlign: TextAlign.right,
                     onChanged: (v) => update(() => rate = v),
                     validator: (_) => rateBps() == null ? 'Enter 0.01–100 (up to 2 decimals)' : null),
                   const SizedBox(height: 8),
@@ -224,6 +227,16 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
     }
   }
 
+  Widget _amountRow(String label, int amount) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(children: [
+      Expanded(child: Text(label)),
+      const SizedBox(width: 8),
+      Flexible(child: Text(_money(amount), textAlign: TextAlign.right,
+        style: const TextStyle(fontWeight: FontWeight.w600))),
+    ]),
+  );
+
   Future<void> _details(Receivable debt) async {
     final action = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (context) =>
       Scaffold(
@@ -232,17 +245,17 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
           if (debt.hasInterest) Text('${debt.rate}% / ${debt.yearly ? 'Year' : 'Month'} · ${debt.reducing ? 'Reducing Balance' : 'Flat Interest'}'),
           Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Original Principal: ${_money(debt.amount)}'),
-              Text('Principal Received: ${_money(debt.received)}'),
-              Text('Outstanding Principal: ${_money(debt.outstanding)}'),
+              _amountRow('Original Principal', debt.amount),
+              _amountRow('Principal Received', debt.received),
+              _amountRow('Outstanding Principal', debt.outstanding),
               if (debt.hasInterest) ...[
-                Text('Next Period Interest: ${_money(debt.nextPeriodInterest)}'),
-                Text('Outstanding Interest: ${_money(debt.interestOutstanding(_today))}'),
-                Text('Interest Received: ${_money(debt.interestReceived)}'),
+                _amountRow('Next Period Interest', debt.nextPeriodInterest),
+                _amountRow('Outstanding Interest', debt.interestOutstanding(_today)),
+                _amountRow('Interest Received', debt.interestReceived),
               ],
               const Divider(),
               const Text('Total Outstanding'),
-              Text(_money(debt.totalOutstanding(_today)), style: Theme.of(context).textTheme.headlineSmall),
+              Align(alignment: Alignment.centerRight, child: Text(_money(debt.totalOutstanding(_today)), style: Theme.of(context).textTheme.headlineSmall)),
               Text('Start: ${_date(debt.date)}'),
               if (debt.dueDate != null) Text('Principal Due: ${_date(debt.dueDate!)}'),
               if (debt.firstInterestDue != null) Text('First Interest Due: ${_date(debt.firstInterestDue!)}'),
@@ -268,7 +281,8 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
           if (debt.receipts.isEmpty) const Text('No payments yet'),
           for (final r in debt.receipts.reversed) ListTile(
             leading: Icon(r.interest ? Icons.percent : Icons.account_balance_wallet_outlined),
-            title: Text('${r.interest ? 'Interest' : 'Principal'} · ${_money(r.amount)}'),
+            title: Text(r.interest ? 'Interest' : 'Principal'),
+            trailing: Text(_money(r.amount), textAlign: TextAlign.right),
             subtitle: Text('${_date(r.date)}${r.note.isEmpty ? '' : ' · ${r.note}'}')),
         ])),
       )));
@@ -291,7 +305,7 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
               icon: const Icon(Icons.chevron_right)),
           ]),
           const Text('Interest Received'),
-          Text(_money(_ledger.interestReceivedInMonth(month)), style: Theme.of(context).textTheme.headlineSmall),
+          Align(alignment: Alignment.centerRight, child: Text(_money(_ledger.interestReceivedInMonth(month)), style: Theme.of(context).textTheme.headlineSmall)),
           for (final e in _ledger.entries)
             for (final r in e.receipts.where((r) => r.interest && r.date.year == month.year && r.date.month == month.month))
               ListTile(contentPadding: EdgeInsets.zero, title: Text(e.name),
@@ -305,8 +319,8 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
     crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(fontSize: 12)),
       const SizedBox(height: 4),
-      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-        child: Text(_money(value), style: TextStyle(fontWeight: FontWeight.bold, color: color))),
+      Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight,
+        child: Text(_money(value), style: TextStyle(fontWeight: FontWeight.bold, color: color)))),
     ],
   ));
 
@@ -337,8 +351,8 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
               crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('Outstanding Principal · မူရင်းကျန်ငွေ'),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, child: Text(_money(_ledger.outstanding),
-                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: Color(0xFF176B56)))),
+                Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, child: Text(_money(_ledger.outstanding),
+                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: Color(0xFF176B56))))),
                 const Divider(height: 24),
                 Row(children: [
                   _summary('Interest Due', _ledger.interestOutstanding(_today), Colors.orange.shade900),
@@ -347,8 +361,8 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
                 ]),
                 const Divider(height: 24),
                 const Text('Total Amount to Receive'),
-                Text(_money(_ledger.outstanding + _ledger.interestOutstanding(_today)),
-                  style: Theme.of(context).textTheme.titleLarge),
+                Align(alignment: Alignment.centerRight, child: Text(_money(_ledger.outstanding + _ledger.interestOutstanding(_today)),
+                  style: Theme.of(context).textTheme.titleLarge)),
               ]))),
           const SizedBox(height: 12),
           TextField(controller: _search, onChanged: (_) => setState(() {}),
