@@ -76,7 +76,16 @@ void main() {
     final initial = loan(reducing: true)
       .receive(Receipt(date: DateTime(2026, 2, 17), amount: 30000, interest: true))
       .receive(Receipt(date: DateTime(2026, 3, 17), amount: 30000, interest: true));
-    expect(() => initial.replaceReceipt(0, Receipt(date: DateTime(2026, 1, 20), amount: 500000)), throwsArgumentError);
+    // A 500,000 principal repayment leaves exactly 30,000 interest
+    // accrued over two periods, so the remaining receipt is valid.
+    final valid = initial.replaceReceipt(0, Receipt(
+      date: DateTime(2026, 1, 20), amount: 500000));
+    expect(valid.accruedInterest(DateTime(2026, 3, 17)), 30000);
+    expect(valid.interestOutstanding(DateTime(2026, 3, 17)), 0);
+    // A 600,000 repayment leaves only 24,000 accrued; reject the
+    // existing 30,000 interest receipt instead of corrupting balances.
+    expect(() => initial.replaceReceipt(0, Receipt(
+      date: DateTime(2026, 1, 20), amount: 600000)), throwsArgumentError);
     final changed = initial.replaceReceipt(1, Receipt(date: DateTime(2026, 3, 17), amount: 30000));
     expect(changed.received, 30000);
     expect(changed.interestReceived, 30000);

@@ -346,6 +346,7 @@ class _ReceivablesPageState extends State<ReceivablesPage> {
   );
 
   Future<void> _details(Receivable initial) async {
+    if (!mounted) return;
     final id = initial.id;
     var changing = false;
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>

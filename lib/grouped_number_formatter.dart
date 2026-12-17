@@ -5,7 +5,7 @@ String groupNumber(String raw) {
   final whole = parts.first.replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',',
   );
-  return parts.length == 1 ? whole : whole + '.' + parts.sublist(1).join('.');
+  return parts.length == 1 ? whole : '$whole.${parts.sublist(1).join('.')}';
 }
 
 class GroupedNumberFormatter extends TextInputFormatter {
