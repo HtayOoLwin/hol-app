@@ -11,7 +11,7 @@ class DashboardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('HOL Converter')),
+      appBar: AppBar(title: const Text('HPA')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
